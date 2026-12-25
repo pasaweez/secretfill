@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Secretfill: fill your .env and generate secrets</title>
+<meta name="description" content="Paste a .env file and the empty secrets get random values. The page runs in your browser and sends nothing.">
+<style>
+/*__FONTS__*/
+:root{--a:.6;--bg:var(--p-bg);--ink:var(--p-ink);--dim:var(--p-dim);--num:var(--p-num);--sym:var(--p-sym);--on:var(--p-on);
+ --mono:"Martian Mono",ui-monospace,Menlo,monospace;--ui:"Schibsted Grotesk",system-ui,sans-serif;--x:16px}
+/*__COLOURS__*/
+@media(min-width:900px){:root{--x:28px}}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;color:var(--ink);font:16px/1.45 var(--ui);min-height:100dvh;display:flex;flex-direction:column}
+button,select,input,textarea{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;border-radius:0}
+button,select{cursor:pointer}p,h1{margin:0}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+header{display:flex;flex-wrap:wrap;gap:0 10px;padding:12px var(--x) 0;font-size:14px;color:var(--dim)}header h1{font:inherit;font-weight:700;color:var(--ink)}
+nav{display:flex;gap:20px;padding:0 var(--x) 8px}
+nav button{font:700 30px/1.2 var(--ui);letter-spacing:-.02em;color:var(--dim);min-height:48px}
+nav [aria-current]{color:var(--ink)}
+nav button:hover{color:var(--ink)}
+main{flex:1;display:flex;flex-direction:column}
+.bar{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:0 24px;align-items:center;background:var(--bg);color:var(--ink);padding:0 var(--x);min-height:60px;z-index:3}
+.bar button{font-weight:700;font-size:18px;min-height:60px}
+.bar p{margin-left:auto;padding-block:6px}
+.bar button:hover,.link:hover{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+.bar button:disabled{opacity:.5;text-decoration:none;cursor:default}
+.bar :focus-visible{outline-offset:-4px}
+.link{font-weight:700;min-height:44px}
+.bar .main,.bar .second{min-height:46px;margin-block:9px;padding:0 20px;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:9px}
+.bar .main{--tile:var(--p-num);background:var(--p-num);color:var(--p-bg)}.bar .second{background:var(--tile);box-shadow:inset 0 0 0 2px var(--ink)}
+.bar :is(.main,.second):hover{text-decoration:none;filter:brightness(1.12)}.bar :is(.main,.second):active{transform:translateY(1px)}
+.bar .main:focus-visible{outline-offset:3px}.bar svg{flex:none}
+.bar{gap:0 12px}#onebar{order:1}
+
+/* Values: each kind keeps the shape of its own data. */
+#sheet{--size:17px;display:grid;gap:2px;background:var(--line);border-block:2px solid var(--line);
+ grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"hex human" "hex pin" "phrase db" "b64url b64url" "b64 b64" "uuid4 uuid4" "uuid7 uuid7"}
+.cell{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);padding:12px var(--x) 4px}
+.cell>button{flex:1;display:grid;align-content:start;width:100%;text-align:left;container-type:inline-size}
+.shape{display:block;font-family:var(--mono);font-size:min(var(--size),100cqw/(var(--c)*var(--a)*1.041));line-height:1.4;white-space:pre;font-weight:400}
+.shape b{font-weight:800}
+/* Digits and symbols, in every made value. Symbols are heavy too, so colour is not the only sign. */
+.n,.s{font-style:normal;color:var(--num)}.s{color:var(--sym)}.shape .s{font-weight:800}
+.cell h2{margin:0 0 4px;font:700 14px/1.4 var(--ui)}
+.cell footer{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:14px;padding:8px 0}
+.cell footer button{flex:none;display:block;width:auto;min-width:70px;min-height:36px;padding:0 10px;border-radius:7px;background:var(--tile);font-weight:700;text-align:center;container-type:normal}
+.cell footer button:hover{box-shadow:inset 0 0 0 2px currentColor}
+.cell select{min-height:44px;text-align:right;field-sizing:content}
+.cell option{color:#000;background:#fff}
+
+/* Every letter has its own box, so the flaps land in the right place. The tiles show only while values change. */
+.shape,.v span,.cell footer button,#copy{position:relative}
+#fold{position:fixed;inset:0;pointer-events:none;z-index:4}
+.t{display:inline-block;vertical-align:top;width:calc(var(--a)*1.04em);height:1.4em;line-height:1.4em;text-align:center}
+.t.b{font-weight:800}
+.flip,.flip *{color:transparent!important}
+.flip canvas,.board{position:absolute;left:0;top:0;pointer-events:none}
+
+/* .env: the page is the file. */
+#file{flex:1;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);position:relative;z-index:1}
+.pane{flex:1;display:grid;padding:12px var(--x);font:16px/1.7 var(--mono);font-stretch:75%}
+.pane>*{grid-area:1/1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all}
+#src{width:100%;height:100%;resize:none;overflow:hidden;outline:0;color:transparent;caret-color:var(--ink)}
+#src::selection{background:color-mix(in srgb,var(--ink) 28%,transparent)}
+#ink,#ghost{pointer-events:none}#ink .made{font-weight:650}.c,#ghost{color:var(--dim)}
+#ghost b{display:block;font:700 clamp(30px,8.4vw,52px)/1.1 var(--ui);letter-spacing:-.025em;color:var(--ink);margin-bottom:8px;word-break:normal;white-space:normal}
+#ghost span{display:block;font:17px/1.45 var(--ui);color:var(--ink);margin-bottom:22px;word-break:normal;white-space:normal}
+.full #ghost{display:none}#file h2{display:none;font:700 22px/1.3 var(--ui);margin:0;padding:18px var(--x) 0}.full #file h2{display:block}
+.pane:focus-within{box-shadow:inset 0 0 0 3px var(--ink)}
+.tail{display:flex;flex-wrap:wrap;gap:0 24px;padding:4px var(--x) 20px;align-items:center}
+#doc{padding-top:4px}
+.line{display:grid;grid-template-columns:var(--k,24ch) minmax(0,1fr);column-gap:28px;padding:5px var(--x);font:16px/1.6 var(--mono);font-stretch:75%}
+@media(hover:hover){.line:hover{background:var(--on)}}
+.line input,.line textarea{width:100%;display:block;outline:0;resize:none;overflow:hidden;overflow-wrap:anywhere;word-break:break-all}
+.line input{text-overflow:ellipsis}
+.line ::placeholder{color:var(--dim);opacity:1}
+.made .v{font-weight:650}
+/* A textarea has one text colour, so a coloured copy lies on top of it. */
+.v{display:grid;min-width:0}.v>*{grid-area:1/1;min-width:0}.v span{pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all}
+.made textarea{color:transparent;caret-color:var(--ink)}
+.todo textarea{text-decoration:underline dashed 2px;text-underline-offset:5px}
+.line.on{background:var(--on)}
+.say{grid-column:2;font:15px/1.45 var(--ui)}.say:empty{display:none}
+.tools{grid-column:2;display:none;flex-wrap:wrap;gap:0 20px;font:16px/1.4 var(--ui)}
+.on .tools{display:flex}.tools :is(button,select){min-height:44px;font-weight:700}
+.tools option{color:#000;background:#fff}
+.tools select{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+.note{padding:22px var(--x) 4px;font-weight:700;overflow-wrap:anywhere}
+#sound{margin-left:auto;width:44px;display:grid;place-items:center}#sound .on,#sound[aria-pressed=true] .off{display:none}#sound[aria-pressed=true]{color:var(--ink)}#sound[aria-pressed=true] .on{display:inline}
+#pick{display:flex;align-items:center}#pick button{width:34px;height:44px;min-height:0;display:grid;place-items:center}
+#pick i{width:24px;height:24px;border-radius:50%;background:linear-gradient(90deg,var(--l) 50%,var(--r) 50%);outline:1px solid var(--ink)}#pick [aria-pressed=true] i{outline:3px solid var(--ink);outline-offset:2px}
+.fine{padding:14px var(--x);color:var(--dim);font-size:15px;max-width:70ch}
+
+@media(min-width:700px){#onebar{order:0;position:static}}
+@media(min-width:1200px){
+ :root{--x:max(20px,(100vw - 1360px)/2)}
+ #sheet{--size:min(23px,1.72vw);width:100%;max-width:1360px;margin-inline:auto;grid-template-columns:1.12fr .94fr .94fr 3fr;grid-template-areas:
+  "hex phrase human b64url" "hex phrase db b64" "hex pin db b64" "uuid4 uuid4 uuid4 uuid7"}
+ .cell{padding:14px 16px 4px}.cell.edge{padding-left:20px}}
+@media(max-width:699px){.line{grid-template-columns:minmax(0,1fr);padding-block:7px}.say,.tools{grid-column:1}
+ .line input{color:var(--dim)}.bar{gap:0 18px}.bar button{font-size:16px}.bar :is(.main,.second){padding:0 14px}#onebar .main{flex:1;font-size:18px}.bar p{font-size:15px}}
+[data-c=night] .cell footer button{box-shadow:inset 0 0 0 1.5px currentColor}
+@media(max-width:380px){.cell footer{gap:2px}.cell footer button{min-width:60px;padding:0 6px}}
+</style>
+</head>
+<body>
+<h1 class="sr">Fill a .env file or make a single secret</h1>
+<header><h1>Secretfill</h1><p>Fill your .env and generate secrets</p></header>
+<nav><button id="go-env" aria-current="page">.env</button><button id="go-one">Values</button><button id="sound" aria-pressed="false" aria-label="Flap sound" title="Flap sound"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path fill="currentColor" d="M4 9.5h3.5L12 6v12l-4.500-3.500H4z"/><path class="on" d="M15.500 9a4 4 0 0 1 0 6M18.300 6.500a8 8 0 0 1 0 11"/><path class="off" d="m16 9.500 5 5m0-5-5 5"/></svg></button><div id="pick" role="group" aria-label="Colours"></div></nav>
+
+<div class="bar g-k" id="onebar" hidden><button id="roll" class="main"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 4.500V11h-6.500"/></svg>Generate new values</button><p id="told" class="sr" role="status"></p></div>
+<main id="env">
+ <div id="filled" hidden>
+  <div id="doc"></div>
+  <div class="tail"><button class="link" id="add">Add a line</button></div>
+ </div>
+ <section id="file" class="g-f">
+  <h2>Your .env as text</h2>
+  <div class="pane">
+   <div id="ghost" aria-hidden="true"><b>Paste your .env here</b><span>Secrets with no value get a random one. A .env.example works too.</span># App
+PORT=3000
+JWT_SECRET=
+
+# Database
+MONGO_USER=app
+MONGO_PASSWORD=change-me</div>
+   <textarea id="src" aria-label="Your .env as text. Paste it here." spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"></textarea>
+   <div id="ink" aria-hidden="true"></div>
+  </div>
+  <div class="tail"><button class="link" id="sample">Use a sample</button><button class="link" id="blank">Start with an empty line</button><button class="link" id="save" hidden>Download</button><span id="err" role="status"></span></div>
+ </section>
+</main>
+<main id="one" hidden><div id="sheet"></div></main>
+<p class="fine">Values are made in this tab with crypto.getRandomValues. The page sends nothing and stores nothing. Passphrase words come from the EFF long word list (CC BY).</p>
+<div class="bar g-k" id="envbar" hidden><button id="copy" class="main">Copy .env</button><button id="again" class="second"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 4.500V11h-6.500"/></svg>New values</button><p id="sum" role="status"></p></div>
+
+<script id="core">
+/*__CORE__*/
+</script>
+<script>
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+async function copy(text){
+ try{await navigator.clipboard.writeText(text);return true}
+ catch{const back=document.activeElement,t=el("textarea",{value:text});document.body.append(t);t.select();const ok=document.execCommand("copy");t.remove();back?.focus();return ok}}
+function flash(node,text){node.dataset.text??=node.textContent;node.textContent=text;clearTimeout(node.timer);node.timer=setTimeout(()=>node.textContent=node.dataset.text,1500)}
+let page="env";
+function show(p=page){page=p;for(const k of ["env","one"]){$(k).hidden=k!==p;k===p?$("go-"+k).setAttribute("aria-current","page"):$("go-"+k).removeAttribute("aria-current")}
+ $("onebar").hidden=p!=="one";$("envbar").hidden=p!=="env"||$("filled").hidden;if(p==="env")fitAll()}
+$("go-env").onclick=()=>show("env");$("go-one").onclick=()=>show("one");
+
+/* Split-flap motion. The value is ready at once; only the picture is late. */
+const calm=matchMedia("(prefers-reduced-motion: reduce)"),STEP=80,SWEEP=2400; // ms. A real Vestaboard takes about 80 for one flap: 40 to fall, 40 at rest. The band crosses the screen in SWEEP.
+// A flap board turns through its letters in order, so the two before the new one pass by first.
+const REEL=["abcdefghijklmnopqrstuvwxyz","ABCDEFGHIJKLMNOPQRSTUVWXYZ","0123456789","!#$%&*+-=?@^_.:,/~"];
+const turn=(o,ch)=>{if(o===ch)return [o];const r=REEL.find(x=>x.includes(ch)),i=r?.indexOf(ch);return r?[o,r.at(i-2),r.at(i-1),ch]:[o,ch]};
+const faces=new Map(),queue=[];
+// One picture for each letter, so a frame only copies pictures.
+function face(ch,t,plain){
+ const key=[ch,t.font,t.color,t.tile,t.w,t.h,plain].join("|");let c=faces.get(key);if(c)return c;
+ if(faces.size>2500)faces.clear();
+ c=el("canvas",{width:t.w,height:t.h});const g=c.getContext("2d"),b=t.em*.04;
+ g.fillStyle=t.tile;g.beginPath();g.roundRect(b,b,t.w-2*b,t.h-2*b,t.em*.09);if(!plain)g.fill();
+ if(ch!==" "){g.font=t.font;g.fillStyle=t.color;g.textAlign="center";const m=g.measureText(ch);
+  g.fillText(ch,t.w/2,(t.h-m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2+m.fontBoundingBoxAscent)}
+ if(ch!==" "&&!plain){g.fillStyle=t.seam;g.fillRect(b,t.h/2-t.r/2,t.w-2*b,t.r)}
+ faces.set(key,c);return c}
+// Every letter of a block with its place, from tiles or from plain text.
+function letters(box){
+ const out=[],own=box.getBoundingClientRect(),r=Math.min(devicePixelRatio,2),styles=new Map(),root=getComputedStyle(box),tile=root.getPropertyValue("--tile"),seam=root.getPropertyValue("--seam"),pal=box.matches(".shape,.v span")&&[root.color,root.getPropertyValue("--num"),root.getPropertyValue("--sym")],heavy=box.matches(".shape");
+ const add=(ch,q,e)=>{let y=styles.get(e);if(!y){const z=getComputedStyle(e),em=parseFloat(z.fontSize)*r;styles.set(e,y={em,color:z.color,font:`${z.fontWeight} ${z.fontStretch==="75%"?"condensed ":""}${em}px ${z.fontFamily}`})}
+  const x=Math.round((q.left-own.left)*r),top=Math.round((q.top-own.top)*r);
+  out.push({ch,pal,heavy,x,y:top,w:Math.round((q.right-own.left)*r)-x,h:Math.round((q.bottom-own.top)*r)-top,r,tile,seam,...y})};
+ const ts=box.querySelectorAll(".t");
+ if(ts.length)for(const e of ts)add(e.textContent,e.getBoundingClientRect(),e);
+ else{const w=document.createTreeWalker(box,4),g=document.createRange();while(w.nextNode()){const n=w.currentNode;for(let i=0;i<n.length;i++){g.setStart(n,i);g.setEnd(n,i+1);add(n.data[i],g.getBoundingClientRect(),n.parentElement)}}}
+ return out}
+// A letter that passes by keeps the colour of its own kind, not of the letter that replaces it.
+const kind=c=>/\d/.test(c)?1:/[A-Za-z ]/.test(c)?0:2;
+const as=(t,c)=>{const k=kind(c),was=kind(t.ch);if(!t.pal||k===was)return t;return {...t,color:t.pal[k],font:t.heavy?t.font.replace(/^\d+/,k===2?800:was===2?400:"$&"):t.font}};
+function half(g,img,t,low,k){ // k: 1 is flat, 0 is on edge
+ const m=t.h/2,h=m*k;if(h<.5)return;g.drawImage(img,0,low?m:0,t.w,m,t.x,low?t.y+m:t.y+m-h,t.w,h);
+ if(k<.98){g.fillStyle=`rgba(10,20,50,${.16*(1-k)})`;g.fillRect(t.x+t.em*.04,low?t.y+m:t.y+m-h,t.w-t.em*.08,h)}}
+function drawTile(g,t,a,b,p){
+ g.clearRect(t.x,t.y,t.w,t.h);const A=face(a,as(t,a)),B=face(b,as(t,b)),k=Math.cos(p*Math.PI);
+ half(g,B,t,false,1);half(g,A,t,true,1);k>0?half(g,A,t,false,k):half(g,B,t,true,-k)}
+const still=(g,t,ch)=>{g.clearRect(t.x,t.y,t.w,t.h);g.drawImage(face(ch,as(t,ch),true),t.x,t.y)};
+// Where each letter stands, as line:column, so an old letter flips into the new one in the same place.
+function spots(box){if(!box.querySelector(".t"))return Array.from(box.textContent,(_,i)=>"0:"+i);
+ let y=0,x=0;const out=[];for(const n of box.childNodes){if(n.className?.startsWith?.("t"))out.push(y+":"+x++);else if(n.nodeType===3){y++;x=0}}return out}
+function play(box,paint,{fresh=false,wait=0}={}){
+ const at=spots(box),old=new Map(fresh?[]:(box.now||[...(box.querySelector(".t")?[...box.querySelectorAll(".t")].map(e=>e.textContent):box.textContent)]).map((c,i)=>[at[i],c])),job=box.job=(box.job||0)+1;
+ box.classList.remove("flip");box.now=null;box.querySelector("canvas")?.remove();paint();
+ if(!queue.length)queueMicrotask(flush);
+ queue.push({box,job,old,wait})}
+// On the Values page the flaps run like reading: along a line from left to right, then the next line down, at one speed.
+function read(jobs){
+ const all=jobs.flatMap(j=>j.ts.map(t=>({t,x:j.size.left+t.x/t.r,y:j.size.top+t.y/t.r,h:t.h/t.r}))).sort((a,b)=>a.y-b.y),rows=[];
+ for(const a of all){const row=rows.at(-1);row&&a.y-row[0].y<a.h*.6?row.push(a):rows.push([a])}
+ let done=0;for(const row of rows){const from=Math.min(...row.map(a=>a.x));for(const a of row)a.t.at=done+a.x-from;done+=Math.max(...row.map(a=>a.x))-from+20}
+ const pace=Math.min(SWEEP/done,.35);for(const a of all)a.t.at*=pace}
+function flush(){
+ const jobs=queue.splice(0);
+ if(calm.matches)return;
+ const ready=jobs.filter(j=>{const r=j.box.getBoundingClientRect();return j.job===j.box.job&&r.width&&r.bottom>-100&&r.top<innerHeight*1.4}).map(j=>({...j,ts:letters(j.box),size:j.box.getBoundingClientRect()}));
+ const left=Math.min(...ready.map(j=>j.size.left));read(ready.filter(j=>j.box.matches(".shape")));for(const j of ready)start(j,left)}
+// The clack of a flap, made from noise. No sound file, and nothing is made before the button is pressed.
+let audio,tock,out,nextTock=0,loud=false;
+function clack(n){
+ if(!loud||!n)return;const now=audio.currentTime;
+ for(let i=Math.min(3,Math.ceil(n/5));i--;){
+  if(nextTock>now+.03)return;nextTock=Math.max(nextTock,now)+.004+Math.random()*.012;
+  const a=audio.createBufferSource(),g=audio.createGain();a.buffer=tock;a.playbackRate.value=.75+Math.random()*.6;g.gain.value=.25+Math.random()*.35;a.connect(g).connect(out);a.start(nextTock)}}
+$("sound").onclick=()=>{
+ if(!audio){audio=new AudioContext();const r=audio.sampleRate;tock=audio.createBuffer(1,r*.045,r);const d=tock.getChannelData(0);
+  for(let i=0;i<d.length;i++){const t=i/r;d[i]=(Math.random()*2-1)*Math.exp(-t*260)*.8+Math.sin(t*2*Math.PI*1150)*Math.exp(-t*170)*.35}
+  const low=audio.createBiquadFilter();low.type="lowpass";low.frequency.value=5200;out=audio.createDynamicsCompressor();out.connect(low).connect(audio.destination)}
+ audio.resume();loud=!loud;$("sound").setAttribute("aria-pressed",loud);
+ if(loud)for(let i=0;i<7;i++)setTimeout(()=>clack(5),i*70)};
+function start({box,job,old,wait,ts,size},left){
+ if(!ts.length)return;const r=ts[0].r,c=el("canvas",{className:"board",width:Math.ceil(size.width*r),height:Math.ceil(size.height*r)}),g=c.getContext("2d");
+ c.style.width=c.width/r+"px";c.style.height=c.height/r+"px";
+ const at=spots(box);ts.forEach((t,i)=>{const o=old.get(at[i])??" ";t.run=turn(o,t.ch);t.at=wait+(t.at??(size.left-left+t.x/r)/innerWidth*SWEEP);still(g,t,o)});
+ box.now=ts.map(t=>t.run[0]);box.append(c);box.classList.add("flip");
+ let live=ts.map((t,i)=>[t,i]).filter(([t])=>t.run.length>1);const t0=performance.now();
+ requestAnimationFrame(function frame(now){
+  if(box.job!==job)return;
+  if(!c.isConnected){box.classList.remove("flip");box.now=null;return}
+  let moved=0;live=live.filter(([t,i])=>{const q=(now-t0-t.at)/STEP;if(q<0)return true;const k=Math.floor(q),end=t.run.length-1;if(k!==t.k){if(k>0)moved++;t.k=k}
+   if(k>=end){still(g,t,t.ch);box.now[i]=t.ch;return false}
+   drawTile(g,t,t.run[k],t.run[k+1],Math.min(1,(q-k)*2));return true});
+  clack(moved);
+  if(live.length)return requestAnimationFrame(frame);
+  box.classList.remove("flip");box.now=null;
+  c.remove()})}
+
+// Copying: the word flips to "Copied" and back.
+function flap(node,text){node.dataset.text??=node.textContent;const set=t=>play(node,()=>{node.textContent=t});
+ node.style.minWidth=node.offsetWidth+"px";set(text);clearTimeout(node.timer);node.timer=setTimeout(()=>set(node.dataset.text),1900)}
+// A sheet with the value is pulled down into the Copy button, like a window into the Dock.
+const FOLD=650,ease=t=>t*t*(3-2*t),unit=t=>Math.max(0,Math.min(1,t));
+function fold(box,button,top,paper){
+ if(calm.matches)return;
+ const r=Math.min(devicePixelRatio,2),own=box.getBoundingClientRect(),q=button.getBoundingClientRect(),pad=8,end=q.top+q.height/2;
+ const x=own.left-pad,y=(top??own.top)-pad,w=Math.min(own.width+2*pad,620),h=Math.min(own.height+2*pad,end-y-8),ts=letters(box);
+ if(!ts.length||h<8)return;
+ const img=el("canvas",{width:w*r,height:h*r}),g=img.getContext("2d");g.fillStyle=paper||ts[0].tile;g.strokeStyle=ts[0].color;g.lineWidth=2*r;g.beginPath();g.roundRect(r,r,(w-2)*r,(h-2)*r,8*r);g.fill();g.stroke();
+ for(const t of ts)if(t.w>0&&t.y+t.h<(h-pad)*r&&t.ch.trim())g.drawImage(face(t.ch,t,true),t.x+pad*r,t.y+pad*r);
+ $("fold")?.remove();const c=el("canvas",{id:"fold",width:innerWidth*r,height:innerHeight*r}),o=c.getContext("2d");c.style.width=innerWidth+"px";c.style.height=innerHeight+"px";document.body.append(c);
+ const span=end-y,l=q.left+q.width*.3,m=q.width*.4,t0=performance.now();
+ return new Promise(done=>requestAnimationFrame(function frame(now){
+  const p=unit((now-t0)/FOLD),bend=ease(unit(p/.45)),down=unit((p-.2)/.8)**2*span;
+  if(p>=1||!c.isConnected){c.remove();button.animate([{transform:"scale(1.1)"},{transform:"none"}],{duration:180});return done()}
+  o.clearRect(0,0,c.width,c.height);o.globalAlpha=unit(p/.08);const step=2;
+  for(let v=0;v<h*r;v+=step){const at=y+down+v/r;if(at>end)break;const e=ease(unit((at-y)/span))*bend,a=x+(l-x)*e,b=w+(m-w)*e;o.drawImage(img,0,v,img.width,step,a*r,at*r,b*r,step+.5)}
+  requestAnimationFrame(frame)}))}
+
+/* .env */
+const TYPES={"":"My own value",b64url:"Secret, base64url",hex:"Secret, hex",b64:"Secret, base64",db:"Database password",human:"Password",phrase:"Passphrase",pin:"PIN",uuid4:"UUID v4",uuid7:"UUID v7"};
+let doc=parse(""),names0=new Set(),later;
+const known=new Map(); // made value -> its kind, so an edit in the text never loses it
+const gen=l=>{l.val=MAKE[l.type]();known.set(l.val,l.type)};
+const fill=l=>{autofill(l);if(l.type)known.set(l.val,l.type)};
+const vars=()=>doc.lines.filter(l=>l.kind==="var");
+const tint=v=>v.split(/(\d+|[^A-Za-z0-9\s]+)/).map((t,i)=>i%2?el("i",{className:/\d/.test(t)?"n":"s",textContent:t}):t);
+const fit=t=>{t.style.height="auto";t.style.height=t.scrollHeight+"px"};
+const fitAll=()=>document.querySelectorAll(".line textarea").forEach(fit);
+addEventListener("resize",fitAll);
+const activate=row=>{document.querySelector(".line.on")?.classList.remove("on");row?.classList.add("on");vars.last=doc.lines.find(l=>l.row&&l.row===row)?.name};
+function lineView(l){
+ if(l.kind==="text")return l.raw.trim()?el("p",{className:"note",textContent:l.raw.trim()}):"";
+ if(l.kind==="multi")return el("p",{className:"note",textContent:`${l.name} spans several lines, so it stays as it was.`});
+ const name=el("input",{value:l.name,placeholder:"NAME",ariaLabel:"Name"}),val=el("textarea",{value:l.val,rows:1,placeholder:"empty",ariaLabel:"Value"});
+ for(const i of [name,val])for(const [k,v] of Object.entries({spellcheck:"false",autocomplete:"off",autocapitalize:"off",autocorrect:"off"}))i.setAttribute(k,v);
+ const say=el("div",{className:"say"}),type=el("select",{ariaLabel:"Kind of value"}),fresh=el("button",{textContent:"New value"}),del=el("button",{textContent:"Delete line"}),below=el("button",{textContent:"Add below"});
+ for(const [k,t] of Object.entries(TYPES))type.append(el("option",{value:k,textContent:t}));
+ const top=el("span",{ariaHidden:"true"}),row=el("div",{className:"line"},name,el("div",{className:"v"},val,top),say,el("div",{className:"tools"},type,fresh,below,del));
+ const color=()=>top.replaceChildren(...l.type?tint(l.val):[]);
+ const sync=()=>{val.value=l.val;color();type.value=l.type||"";fresh.hidden=!l.type;row.classList.toggle("made",!!l.type);fit(val)};
+ const renew=()=>{gen(l);play(top,sync)};l.renew=renew;l.show=o=>play(top,color,{fresh:true,...o});
+ const make=()=>{renew();changed()};
+ row.addEventListener("focusin",()=>{if(!row.classList.contains("on"))activate(row)});
+ fresh.onclick=make;below.onclick=()=>addLine(l);
+ del.onclick=()=>{doc.lines.splice(doc.lines.indexOf(l),1);row.remove();changed();$("add").focus()};
+ type.onchange=()=>{l.type=type.value||null;if(l.type)make();else{known.delete(l.val);sync();changed();val.focus();val.select()}};
+ name.oninput=()=>{l.name=name.value.trim();[l.suggest,l.group,l.why]=classify(l.name);changed()};
+ name.onchange=()=>{if(!l.val){fill(l);sync();changed()}};
+ name.onpaste=e=>{const t=e.clipboardData.getData("text");if(!/^\s*(export\s+)?[A-Za-z_][\w.]*\s*=/m.test(t))return;
+  e.preventDefault();const d=parse(t.trim());d.lines.forEach(fill);const i=doc.lines.indexOf(l),drop=!l.name&&!l.val;doc.lines.splice(i+(drop?0:1),drop?1:0,...d.lines);draw();toText()};
+ val.oninput=()=>{const v=val.value.replace(/\r?\n/g,"");if(v!==val.value)val.value=v;l.val=v;if(l.type){l.type=null;type.value="";fresh.hidden=true;row.classList.remove("made");color()}fit(val);changed()};
+ for(const i of [name,val])i.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();if(i===name){val.focus();val.select()}else addLine(l)}};
+ l.row=row;l.focus=()=>name.focus();l.sync=sync;
+ l.check=(names,stale)=>{const bad=l.name&&!NAME.test(l.name),twice=l.name&&names.filter(n=>n===l.name).length>1,todo=missing(l);
+  name.setAttribute("aria-invalid",!!(bad||twice));row.classList.toggle("todo",todo);
+  say.textContent=bad?"Use letters, digits and _ only. A name cannot start with a digit.":twice?"This name is used more than once.":!l.name&&l.val?"This line has no name, so it is left out of the file.":
+   stale(l)?"This URL has a password in it. Change it to match your new database password.":todo?(prefixed(l.val)?"This value needs its prefix, and may have to match another line.":l.why):l.group==="public"?l.why:""};
+ type.value=l.type||"";fresh.hidden=!l.type;row.classList.toggle("made",!!l.type);color();return row}
+function addLine(after){const l=newRow();doc.lines.splice(insertAt(doc,after),0,l);draw();toText();l.focus()}
+function draw(){$("doc").replaceChildren(...doc.lines.map(lineView));status();fitAll()}
+function status(){
+ const vs=vars(),names=vs.map(l=>l.name),db=vs.filter(l=>l.type==="db"),stale=l=>db.length>0&&urlHasPassword(l)&&!db.some(d=>l.val.includes(d.val));
+ for(const l of vs)l.check(names,stale);
+ $("doc").style.setProperty("--k",`min(${Math.max(12,...names.map(n=>n.length))+1}ch,44vw)`);
+ const made=vs.filter(l=>l.type).length,left=vs.filter(l=>missing(l)||stale(l)).length;
+ $("sum").textContent=left?`${left} to fill in`:`${made} made`;$("again").disabled=!made}
+const changed=()=>{status();toText()};
+function toText(){$("src").value=render(doc);ink()}
+// The coloured copy of the text. It must hold the same characters as the textarea.
+function ink(){
+ const rows=doc.lines.map(l=>{
+  if(l.kind!=="var")return parts(l)&&[el("i",{className:l.kind==="text"?"c":"",textContent:l.raw})];
+  let p=parts(l);if(!p)return null;
+  if(!p[1]&&l.raw!==null){const q=[l.pre+l.name+l.eq+l.quote,l.val,l.quote+l.tail];if(q.join("")===l.raw)p=q}
+  return [p[0],l.type?el("span",{className:"made"},...tint(p[1])):p[1],el("i",{className:"c",textContent:p[2]})]}).filter(Boolean);
+ $("ink").replaceChildren(...rows.flatMap((r,i)=>i?["\n",...r]:r),"\u200b");
+ $("ghost").hidden=!!$("src").value}
+const isFull=()=>!$("filled").hidden;
+function full(on){$("filled").hidden=$("save").hidden=!on;$("sample").hidden=$("blank").hidden=on;$("env").classList.toggle("full",on);show()}
+// The file slides from its old place to its new one and uncovers the lines above it.
+function move(change){
+ const f=$("file"),from=f.getBoundingClientRect().top;change();scrollTo(0,0);
+ if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ const by=from-f.getBoundingClientRect().top,t={duration:850,easing:"cubic-bezier(.65,0,.2,1)"};
+ f.animate([{transform:`translateY(${by}px)`},{transform:"none"}],t);
+ if(by<0)$("filled").animate([{clipPath:"inset(0 0 100% 0)"},{clipPath:"inset(0)"}],t)}
+const hasVars=d=>d.lines.some(l=>l.kind!=="text");
+function load(text){
+ const d=parse(text);$("err").textContent=hasVars(d)?"":"No NAME=value lines yet.";
+ for(const l of d.lines)if(l.kind==="var"){if(known.has(l.val))l.type=known.get(l.val);else fill(l)}
+ doc=d;if(!hasVars(d)){toText();return}
+ const put=()=>{draw();toText();activate(vars().find(l=>l.type)?.row);for(const l of vars())if(l.type)l.show({wait:250})};
+ names0=new Set(vars().map(l=>l.name));$("src").blur();
+ if(isFull())put();else move(()=>{full(true);put()})}
+const s=$("src");
+s.onfocus=()=>{names0=new Set(vars().map(l=>l.name))};
+s.oninput=()=>{
+ clearTimeout(later);$("err").textContent="";
+ if(!s.value){doc=parse("");names0=new Set();ink();if(isFull())move(()=>full(false));return}
+ doc=reread(s.value,doc.eol,known);ink();if(isFull())later=setTimeout(redraw,200)};
+function redraw(){later=0;const on=vars.last;draw();activate(vars().find(l=>l.name===on)?.row)}
+// Leaving the text fills the names that are new. A value that was emptied by hand stays empty.
+s.onblur=()=>{
+ if(document.activeElement===s||!hasVars(doc))return; // the window lost focus, not the text
+ if(later){clearTimeout(later);redraw()}
+ const fresh=vars().filter(l=>!names0.has(l.name)&&!l.val);fresh.forEach(fill);
+ if(!isFull())move(()=>{full(true);draw();toText()});
+ else if(fresh.length){fresh.forEach(l=>l.sync());changed()}};
+s.onpaste=e=>{if(s.selectionStart===0&&s.selectionEnd===s.value.length){e.preventDefault();load(e.clipboardData.getData("text"))}};
+s.ondrop=async e=>{const f=e.dataTransfer.files[0];if(f){e.preventDefault();load(await f.text())}};
+$("blank").onclick=()=>{move(()=>{full(true);draw()});addLine()};
+$("add").onclick=()=>addLine();
+$("again").onclick=()=>{for(const l of vars())if(l.type)l.renew();changed()};
+$("copy").onclick=async()=>{const ok=await copy(render(doc)),bar=$("envbar").getBoundingClientRect().top,box=$("ink");
+ if(ok)await fold(box,$("copy"),bar-Math.min(box.getBoundingClientRect().height,innerHeight*.45),getComputedStyle($("envbar")).backgroundColor);clack(1);flap($("copy"),ok?"Copied":"Copy failed")};
+$("save").onclick=()=>{const a=el("a",{href:URL.createObjectURL(new Blob([render(doc)],{type:"application/octet-stream"})),download:".env"});a.click();$("err").textContent="If the file is named env, rename it to .env. Some browsers drop the dot.";setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$("sample").onclick=()=>load(`# App
+NODE_ENV=development
+PORT=3000
+JWT_SECRET=change-me   # used to sign logins
+AUTH_MFA_SECRET_ENCRYPTION_KEY=
+
+# Database
+MONGO_USER=app
+MONGO_PASSWORD=
+MONGO_URL=mongodb://app:change-me@localhost:27017/app
+REDIS_PASSWORD="change-me"
+
+# First login
+INITIAL_SUPERADMIN_PASSWORD=
+
+# From providers
+LINE_CHANNEL_SECRET=
+RESEND_API_KEY=your-api-key
+`);
+
+/* Values */
+const cut=(v,n)=>v.match(new RegExp(`.{1,${n}}`,"gs"))||[];
+// Each shape returns [lines, columns].
+const wide=matchMedia("(min-width:1200px)");
+const SHAPE={
+ hex:v=>[cut(v,8).map(l=>cut(l,2).join(" ")),11],
+ pin:v=>{const n=v.length>6?4:v.length/2;return wide.matches?[[cut(v,n).join(" ")],9]:[cut(v,n),n]},
+ phrase:v=>[v.split("-").map(w=>w.padEnd(9)),9],
+ b64url:v=>{const n=wide.matches?36:22;return [cut(v,n),n]},human:v=>[cut(v,7),7],db:v=>[cut(v,8),8],
+ b64:v=>{const n=wide.matches?7:4;return [cut(v,n*4).map(l=>cut(l,4).join(" ")),n*5-1]},
+ uuid4:v=>{const n=wide.matches?36:18;return [cut(v,n),n]},uuid7:v=>SHAPE.uuid4(v)};
+const tileOf=(ch,b)=>el("span",{className:"t"+(/\d/.test(ch)?" n":/[A-Za-z ]/.test(ch)?"":" s")+(b?" b":""),textContent:ch});
+const KINDS=[["hex","Hex","g-k edge",[16,32,64],32,"bytes"],["pin","PIN","g-a",[4,6,8],6,"digits"],["phrase","Passphrase","g-m",[6,7,8],6,"words"],["b64url","Base64url","g-f",[16,32,48,64],32,"bytes"],
+ ["human","Password","g-f",[15,20,25,30],20,"characters"],["db","Database","g-k",[16,24,32,48],32,"characters"],["b64","Base64","g-f",[16,32,48,64],32,"bytes"],["uuid4","UUID v4","g-a edge"],["uuid7","UUID v7","g-k"]];
+const cells=KINDS.map(([k,title,look,sizes,n,unit])=>{
+ const shape=el("code",{className:"shape"}),btn=el("button",{ariaLabel:"Copy "+title,tabIndex:-1},shape),take=el("button",{ariaLabel:"Copy "+title,textContent:"Copy"}),foot=el("footer");let v="";
+ const cell=el("div",{className:"cell "+look},el("h2",{textContent:title}),btn,foot);cell.style.gridArea=k;
+ const roll=()=>{v=MAKE[k](n);play(shape,paint)};
+ const paint=()=>{const [lines,c]=SHAPE[k](v);shape.style.setProperty("--c",c);
+  // In a v7 UUID the first 12 digits are the time.
+  shape.replaceChildren(...lines.flatMap((l,y)=>[...(y?["\n"]:[]),...[...l].map((ch,x)=>tileOf(ch,k==="uuid7"&&!y&&x<13))]));
+  if(k==="uuid7")note.textContent="made "+new Date(parseInt(v.replace("-","").slice(0,12),16)).toLocaleTimeString("en-GB")};
+ const note=el("small",{style:"font-size:15px"});if(k==="uuid7")foot.append(note);
+ if(sizes){const s=el("select",{ariaLabel:title+" length"});for(const x of sizes)s.append(el("option",{value:x,textContent:`${x} ${unit==="characters"?"chars":unit}`}));s.value=n;s.onchange=()=>{n=+s.value;roll()};foot.append(s)}
+ foot.append(take);if(foot.children.length===1)take.style.marginLeft="auto";
+ wide.addEventListener("change",()=>paint());
+ btn.onclick=take.onclick=async()=>{const ok=await copy(v);$("told").textContent=ok?title+" copied":"Copy failed";if(ok)await fold(shape,take);clack(1);flap(take,ok?"Copied":"Failed")};
+ $("sheet").append(cell);roll();return roll});
+$("roll").onclick=()=>{cells.forEach(r=>r())};
+const LOOKS=/*__LOOKS__*/;
+function look(k){document.documentElement.dataset.c=k;for(const b of $("pick").children)b.setAttribute("aria-pressed",b.dataset.k===k)}
+for(const [k,title,l,r] of LOOKS){const b=el("button",{title,ariaLabel:title,onclick:()=>look(k)},el("i",{style:`--l:${l};--r:${r}`}));b.dataset.k=k;$("pick").append(b)}
+look(LOOKS[0][0]);
+document.fonts.ready.then(()=>{const s=el("span",{textContent:"0".repeat(100),style:"position:absolute;visibility:hidden;font:100px var(--mono)"});document.body.append(s);document.documentElement.style.setProperty("--a",(s.getBoundingClientRect().width/10000+.002).toFixed(4));s.remove();fitAll()});
+</script>
+</body>
+</html>

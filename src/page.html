@@ -73,7 +73,7 @@ main{flex:1;display:flex;flex-direction:column}
 #ink,#ghost{pointer-events:none}#ink .made{font-weight:650}.c,#ghost{color:var(--dim)}
 #ghost b{display:block;font:700 clamp(30px,8.4vw,52px)/1.1 var(--ui);letter-spacing:-.025em;color:var(--ink);margin-bottom:8px;word-break:normal;white-space:normal}
 #ghost span{display:block;font:17px/1.45 var(--ui);color:var(--ink);margin-bottom:22px;word-break:normal;white-space:normal}
-.full #ghost{display:none}#file h2{display:none;font:700 22px/1.3 var(--ui);margin:0;padding:18px var(--x) 0}.full #file h2{display:block}
+#ghost .safe{font-weight:700;margin-top:-18px}.full #ghost{display:none}#file h2{display:none;font:700 22px/1.3 var(--ui);margin:0;padding:18px var(--x) 0}.full #file h2{display:block}
 .pane:focus-within{box-shadow:inset 0 0 0 3px var(--ink)}
 .tail{display:flex;flex-wrap:wrap;gap:0 24px;padding:4px var(--x) 20px;align-items:center}
 #doc{padding-top:4px}
@@ -124,21 +124,21 @@ main{flex:1;display:flex;flex-direction:column}
  <section id="file" class="g-f">
   <h2>Your .env as text</h2>
   <div class="pane">
-   <div id="ghost" aria-hidden="true"><b>Paste your .env here</b><span>Secrets with no value get a random one. A .env.example works too.</span># App
+   <div id="ghost" aria-hidden="true"><b>Paste your .env here</b><span>Secrets with no value get a random one. A .env.example works too.</span><span class="safe">The page sends nothing and stores nothing.</span># App
 PORT=3000
 JWT_SECRET=
 
 # Database
 MONGO_USER=app
 MONGO_PASSWORD=change-me</div>
-   <textarea id="src" aria-label="Your .env as text. Paste it here." spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"></textarea>
+   <textarea id="src" aria-label="Your .env as text. Paste it here. The page sends nothing and stores nothing." spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"></textarea>
    <div id="ink" aria-hidden="true"></div>
   </div>
   <div class="tail"><button class="link" id="sample">Use a sample</button><button class="link" id="blank">Start with an empty line</button><button class="link" id="save" hidden>Download</button><span id="err" role="status"></span></div>
  </section>
 </main>
 <main id="one" hidden><div id="sheet"></div></main>
-<p class="fine">Values are made in this tab with crypto.getRandomValues. The page sends nothing and stores nothing. Passphrase words come from the EFF long word list (CC BY).</p>
+<p class="fine">Values are made in this tab with crypto.getRandomValues. Passphrase words come from the EFF long word list (CC BY).</p>
 <div class="bar g-k" id="envbar" hidden><button id="copy" class="main">Copy .env</button><button id="again" class="second"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 4.500V11h-6.500"/></svg>New values</button><p id="sum" role="status"></p></div>
 
 <script id="core">

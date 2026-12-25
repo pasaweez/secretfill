@@ -2,6 +2,8 @@
 
 Fill your `.env` and generate secrets in one page. Paste a `.env.example`, and the empty secrets get random values. Your comments, order, and quotes stay as they were.
 
+**Use it at [secretfill.helix-code-labs.com](https://secretfill.helix-code-labs.com)**, or download `index.html` from the [latest release](https://github.com/pasaweez/secretfill/releases/latest) and open it on your own computer.
+
 ![The .env page with a sample file: made values are in colour, and three lines still need a value](docs/env.png)
 
 ## What it does
@@ -19,7 +21,7 @@ The **Values** page makes nine kinds at once: hex, Base64, Base64url, password, 
 
 ## Is it safe to paste a secret here?
 
-The page runs in your browser. It has no server code and stores nothing. Its Content Security Policy sets `connect-src 'none'`, so the browser blocks requests from its scripts.
+The page runs in your browser. It stores nothing, and the server only sends the file. Its Content Security Policy sets `connect-src 'none'`, so the browser blocks requests from its scripts.
 
 Random values come from [`crypto.getRandomValues`](https://developer.mozilla.org/en-US/docs/Web/API/Crypto/getRandomValues). Letters and words are picked with rejection sampling, so each one has the same chance. The code is in [`src/core.js`](src/core.js).
 

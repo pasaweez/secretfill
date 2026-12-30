@@ -6,12 +6,9 @@ It is a free web page. It needs no account, and your file never leaves the brows
 
 **[Open Secretfill](https://secretfill.helix-code-labs.com)**
 
-<a href="https://secretfill.helix-code-labs.com">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/showcase/env-dark.png">
-    <img src="docs/showcase/env-light.png" alt="A sample .env file in Secretfill. Three passwords and two keys have new random values. A note under MONGO_URL says that its password must match the new one.">
-  </picture>
-</a>
+<p align="center">
+  <a href="https://secretfill.helix-code-labs.com"><img src="docs/showcase/phone.gif" width="300" alt="On a phone: paste a .env file, watch two secrets fill in, and copy the file. Then open the Values page, generate new values, and copy a password."></a>
+</p>
 
 ## Fill a `.env` file
 
@@ -20,11 +17,14 @@ It is a free web page. It needs no account, and your file never leaves the brows
 - It warns you when a database URL still has the old password.
 - You can edit the file as a table or as text. Your comments, line order, and quotes stay the same.
 
-This clip shows it on a phone.
+The clip above shows it on a phone. This is the same page on a computer.
 
-<p align="center">
-  <img src="docs/showcase/phone.gif" width="300" alt="On a phone: paste a .env file, watch two secrets fill in, and copy the file. Then open the Values page, generate new values, and copy a password.">
-</p>
+<a href="https://secretfill.helix-code-labs.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/showcase/env-dark.png">
+    <img src="docs/showcase/env-light.png" alt="A sample .env file in Secretfill. Three passwords and two keys have new random values. A note under MONGO_URL says that its password must match the new one.">
+  </picture>
+</a>
 
 ## Make one secret
 
